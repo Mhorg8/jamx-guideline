@@ -1,0 +1,34 @@
+/* Values sourced from jamx-web/src/styles/tokens. */
+:root {
+  --jamx-primary-50: #faf5fc;
+  --jamx-primary-100: #f5ebfa;
+  --jamx-primary-200: #e5cef2;
+  --jamx-primary-300: #d4b2eb;
+  --jamx-primary-400: #ad7fdb;
+  --jamx-primary-500: #8551cd;
+  --jamx-primary-600: #7142b8;
+  --jamx-primary-700: #552e99;
+  --jamx-primary-800: #3c1d7a;
+  --jamx-primary-900: #27115c;
+  --jamx-surface: #fff;
+  --jamx-surface-muted: #fafafa;
+  --jamx-border: #e5e5e5;
+  --jamx-border-control: #a3a3a3;
+  --jamx-text-title: #262626;
+  --jamx-text-primary: #525252;
+  --jamx-success-bg: #f0fdfa;
+  --jamx-success-text: #115e59;
+  --jamx-warning-bg: #fefce8;
+  --jamx-warning-text: #854d0e;
+  --jamx-info-bg: #eff6ff;
+  --jamx-info-text: #1e40af;
+  --jamx-error-text: #991b1b;
+  --jamx-text-13: 13px;
+  --jamx-text-16: 16px;
+  --jamx-text-24: 24px;
+  --jamx-text-32: 32px;
+  --jamx-radius: 16px;
+  --jamx-radius-button: 12px;
+  --jamx-gap: 16px;
+  --jamx-shadow: 0 0 32px 0 rgb(94 98 103 / 2%);
+}

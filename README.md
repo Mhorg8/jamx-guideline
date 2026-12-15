@@ -1,36 +1,80 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# jamx-judline
 
-## Getting Started
+jamx-judline is a Persian RTL administration app for route-specific help content. A dashboard can fetch public document summaries for an exact route, then load one document by its stable key.
 
-First, run the development server:
+## Local setup
 
-```bash
+Use Node.js 24 and npm. The SQLite driver is a native package. Use the same Node major version for installation and execution, and install the platform's native build tools if npm needs to build the driver from source.
+
+```powershell
+npm ci
+Copy-Item .env.example .env
+npm run db:migrate
+npm run db:seed
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Visit [http://localhost:3000](http://localhost:3000). The idempotent demo seed creates `/wallet` with published overview and withdrawal guides and a draft deposit guide. The database and uploads default to the ignored `data/` directory.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Environment variable | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Path to the SQLite file, relative to the application working directory or absolute. |
+| `UPLOAD_DIR` | Local directory for uploaded images. |
+| `DOCUMENT_CONTENT_DIR` | Local directory for gzip-compressed rich document bodies. |
+| `MAX_UPLOAD_BYTES` | Maximum upload size. Defaults to 5 MiB, capped at 20 MiB. |
+| `PUBLIC_API_ALLOWED_ORIGINS` | Comma-separated exact browser origins, with scheme and optional port and without trailing slash. Empty disables cross-origin browser access. |
+| `DOCHUB_PUBLIC_ORIGIN` | Deployment origin used to resolve uploaded image URLs in public HTML. Set it explicitly behind a proxy. |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```sh
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run start
+```
 
-## Learn More
+Use `npm run db:generate` after changing the Drizzle schema. Review and commit the generated SQL and metadata, then apply them with `npm run db:migrate`. Tests migrate a dedicated temporary database and never touch deployment data.
 
-To learn more about Next.js, take a look at the following resources:
+## Deployment
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Run `npm ci`, set the environment variables, apply migrations with `npm run db:migrate`, build with `npm run build`, then serve with `npm run start`. Mount persistent writable storage for SQLite, its WAL sidecars, uploads, and compressed bodies. Back up the database, body directory, and uploads together. File-based SQLite needs a persistent Node.js host. Ephemeral serverless filesystems require different persistence. For multiple app instances, keep body and media storage shared and durable.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Upgrading an existing database moves rich JSON and HTML into compressed files and clears the old inline copies. Stop writes and take a backup before upgrading. SQLite reuses freed pages. Its file size may remain unchanged until a separately scheduled `VACUUM`. Content files are immutable and deduplicated. Unreferenced files from old revisions are retained; only prune them offline after comparing references and taking a backup.
 
-## Deploy on Vercel
+Authentication is out of scope. Restrict the administration UI and all `/api/v1/admin/*` endpoints to a trusted network or VPN at the reverse proxy. Publish only GET and OPTIONS for the public API when external access is needed. CORS controls browser response access and provides no authorization. Images are served at unguessable public URLs as soon as uploaded and should only contain material intended for public display.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## REST API
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Successful requests return `{ "success": true, "data": ... }`. Errors return `{ "success": false, "error": { "code": "...", "message": "..." } }` with optional validation details. Creation returns 201, deletion returns 204, invalid JSON returns 400, invalid fields return 422, missing resources return 404, and uniqueness or revision conflicts return 409.
+
+| Method and path (under `/api/v1`) | Purpose |
+| --- | --- |
+| GET `/admin/routes` | List routes. |
+| POST `/admin/routes` | Create with `path`, `displayName`, optional `description`. |
+| PATCH / DELETE `/admin/routes/:id` | Edit a route or delete an empty route. Move or delete its documents first. |
+| GET `/admin/documents` | Paginated list. Supports `route`, `search`, `status`, `page`, `pageSize` (maximum 100), `sortBy` and `sortOrder`. |
+| POST `/admin/documents` | Create a draft with `routeId`, `documentKey`, `title`, `contentJson`, optional `description` and `sortOrder`. |
+| GET / PATCH / DELETE `/admin/documents/:id` | Load, edit or delete. A PATCH requires the current integer `revision`. |
+| GET `/admin/documents/:id/download` | Download the last saved revision as a UTF-8 RTL HTML attachment. Downloaded images reference their original URLs to keep the file small. |
+| POST `/admin/documents/:id/publish` | Publish and record the publication timestamp. |
+| POST `/admin/documents/:id/archive` | Archive and immediately remove from public lookup. |
+| POST `/admin/preview` | Render and sanitize `contentJson` without persisting it. |
+| POST `/admin/uploads` | Upload raw PNG, JPEG or WebP bytes using the corresponding Content-Type. |
+| GET / OPTIONS `/public/documents?route=/wallet` | List published summaries for the exact route, ordered by `sortOrder` and key. Missing route returns 404. |
+| GET / OPTIONS `/public/documents/by-key?route=/wallet&key=withdrawal-guide` | Fetch one published document with sanitized HTML. Unpublished and absent documents return 404. |
+
+```sh
+curl --get --data-urlencode "route=/wallet" http://localhost:3000/api/v1/public/documents
+curl --get --data-urlencode "route=/wallet" --data-urlencode "key=withdrawal-guide" http://localhost:3000/api/v1/public/documents/by-key
+```
+
+Copy [the typed client](examples/dochub-client.ts) and [TanStack Query help panel](examples/help-panel.tsx) into the consuming application. Mount the panel below that application's QueryClientProvider and pass the configured DocHub URL. The panel handles missing content and renders the HTML sanitized by your DocHub deployment. Use a configured and trusted origin for this integration.
+
+## Design and operational behavior
+
+- The App Router renders the overview on the server. Interactive lists and editor workflows use TanStack Query, with filters represented in the query key and invalidation on writes. The Mantine Tiptap editor loads separately. HeroUI handles application dialogs and buttons. Admin styles use the local IRANYekan files and design tokens sourced from `jamx-web/src/styles/tokens`.
+- Route handlers validate and translate HTTP requests. Server-side document operations use Drizzle and enforce publication, per-route key uniqueness, and revision checks independently of React. Foreign keys prevent deleting a route that still contains documents.
+- Tiptap JSON is authoritative. The server validates node structure and derives sanitized HTML and searchable plain text. JSON and HTML are stored in gzip files referenced by SQLite. Lists omit rich-text bodies and image binaries live outside SQLite.
+- Existing documents autosave after a pause. Writes are serialized by the editor and each update checks the stored revision. Publishing exposes subsequent saves to the currently published document. Archive first if you need to revise a published document privately.
+- Public requests bypass caches so publication and edits take effect immediately. SQLite indexes support route/key, status, ordering and recent changes. An FTS5 trigram index covers substring search for terms of three or more characters. Shorter terms scan the filtered candidates.
+- Routes use exact, case-sensitive matching following normalization. Parameterized routes such as `/users/:id` could be added as a distinct matching policy with explicit precedence.

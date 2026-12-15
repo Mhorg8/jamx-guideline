@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "sqlite",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "6",
+      "when": 1797336179971,
+      "tag": "0000_cloudy_timeslip",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "6",
+      "when": 1797336707750,
+      "tag": "0001_document_search",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "6",
+      "when": 1797337636582,
+      "tag": "0002_useful_gamora",
+      "breakpoints": true
+    }
+  ]
+}

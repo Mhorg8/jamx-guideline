@@ -7,7 +7,7 @@ export type PublishedDocumentSummary = {
   updatedAt: string;
   publishedAt: string;
 };
-export type PublishedDocument = PublishedDocumentSummary & { contentHtml: string };
+export type PublishedDocument = PublishedDocumentSummary & { contentMarkdown: string };
 type Result<T> = { success: true; data: T } | { success: false; error: { code: string; message: string } };
 
 export class DocHubError extends Error {
@@ -32,5 +32,13 @@ export function createDocHubClient(baseUrl: string) {
       get<PublishedDocumentSummary[]>("documents", { route: routePath }, signal),
     getDocumentByKey: (routePath: string, documentKey: string, signal?: AbortSignal) =>
       get<PublishedDocument>("documents/by-key", { route: routePath, key: documentKey }, signal),
+    async submitFeedback(route: string, key: string, responseId: string, helpful: boolean) {
+      const response = await fetch(new URL("/api/v1/public/documents/feedback", origin), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ route, key, responseId, helpful }),
+      });
+      if (!response.ok) throw new DocHubError("Could not save feedback", "FEEDBACK_FAILED", response.status);
+    },
   };
 }

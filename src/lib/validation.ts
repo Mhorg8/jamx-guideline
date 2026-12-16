@@ -33,6 +33,8 @@ export const routeInput = routeFields.extend({ description: routeFields.shape.de
 export const routePatch = routeFields.partial().refine((value) => Object.keys(value).length > 0);
 
 const documentFields = z.strictObject({
+  reviewOwner: z.string().trim().max(120).optional(),
+  reviewDueOn: z.iso.date().nullable().optional(),
   routeId: id,
   documentKey,
   title: z.string().trim().min(1).max(200),

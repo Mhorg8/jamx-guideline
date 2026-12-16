@@ -27,13 +27,13 @@ export async function readJson(request: Request): Promise<unknown> {
   }
 }
 
-export function cors(request: Request) {
+export function cors(request: Request, methods = "GET, OPTIONS") {
   const headers = new Headers({ Vary: "Origin", "Cache-Control": "no-store" });
   const origin = request.headers.get("origin");
   const allowed = (process.env.PUBLIC_API_ALLOWED_ORIGINS ?? "").split(",").map((value) => value.trim());
   if (origin && allowed.includes(origin)) {
     headers.set("Access-Control-Allow-Origin", origin);
-    headers.set("Access-Control-Allow-Methods", "GET, OPTIONS");
+    headers.set("Access-Control-Allow-Methods", methods);
     headers.set("Access-Control-Allow-Headers", "Content-Type");
   }
   return headers;

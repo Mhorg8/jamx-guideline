@@ -1,9 +1,14 @@
 import { CopyExample } from "@/src/features/admin/copy-example";
 
 const list = `const guides = await client.getDocumentsByRoute("/wallet");`;
-const single = `try {
+const single = `import Markdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+
+try {
   const guide = await client.getDocumentByKey("/wallet", "withdrawal-guide");
-  return <article dir="auto" dangerouslySetInnerHTML={{ __html: guide.contentHtml }} />;
+  return <article dir="auto">
+    <Markdown skipHtml remarkPlugins={[remarkGfm]}>{guide.contentMarkdown}</Markdown>
+  </article>;
 } catch (error) {
   if (error instanceof DocHubError && error.status === 404) return null;
   throw error;

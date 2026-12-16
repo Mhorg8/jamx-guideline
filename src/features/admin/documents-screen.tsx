@@ -56,10 +56,14 @@ export function DocumentsScreen({ initialRoute, initialStatus }: { initialRoute:
     {documents.data?.items.length === 0 && <div className="empty-state"><strong>مستندی یافت نشد</strong>
       {(search || route || status) ? <Button variant="secondary" onPress={() => { setSearch(""); setRoute(""); setStatus(""); setPage(1); }}>پاک کردن فیلترها</Button> : <Link className="action primary" href="/documents/new">نوشتن اولین سند</Link>}
     </div>}
-    {!!documents.data?.items.length && <div className="table-wrap"><table><thead><tr><th>عنوان و کلید</th><th>مسیر</th><th>وضعیت</th><th>عملیات</th></tr></thead><tbody>
+    {!!documents.data?.items.length && <div className="table-wrap"><table><thead><tr><th>عنوان و کلید</th><th>مسیر</th><th>وضعیت</th><th>بازبینی</th><th>عملیات</th></tr></thead><tbody>
       {documents.data.items.map((row) => <tr key={row.id}>
         <td><Link className="document-title" href={`/documents/${row.id}`}>{row.title}</Link><bdi className="muted">{row.documentKey}</bdi></td>
         <td><bdi className="path-token">{row.routePath}</bdi></td><td><span className="badge" data-status={row.status}>{statusLabel[row.status]}</span></td>
+        <td>{row.reviewOwner && <div>{row.reviewOwner}</div>}{row.reviewDueOn ? <time dateTime={row.reviewDueOn}>
+          {new Date(`${row.reviewDueOn}T00:00:00Z`).toLocaleDateString("fa-IR", { timeZone: "UTC" })}
+          {row.reviewDueOn < new Date().toISOString().slice(0, 10) && <span className="error"> · موعد گذشته</span>}
+        </time> : <span className="muted">بدون موعد</span>}</td>
         <td><div className="bar">
           <a className="action subtle" aria-label={`دانلود HTML «${row.title}»`} href={`/api/v1/admin/documents/${row.id}/download`} download><Download aria-hidden size={15}/> دانلود</a>
           {row.status !== "published" && <Button variant="secondary" isDisabled={change.isPending} onPress={() => change.mutate({ id: row.id, action: "publish" })}>انتشار</Button>}

@@ -14,7 +14,7 @@ import { ArrowRight, CheckCircle2, CircleAlert, Download, Eye, Save, Send } from
 
 const RichEditor = dynamic(() => import("./rich-editor"), { ssr: false, loading: () => <div className="skeleton" role="status">در حال بارگیری ویرایشگر…</div> });
 const emptyDocument: JSONContent = { type: "doc", content: [{ type: "paragraph" }] };
-type Fields = { routeId: string; documentKey: string; title: string; description: string; sortOrder: number };
+type Fields = { routeId: string; documentKey: string; title: string; description: string; sortOrder: number; reviewOwner: string; reviewDueOn: string };
 
 export function EditorScreen({ id }: { id?: string }) {
   const document = useQuery({ queryKey: ["document", id], queryFn: () => admin<AdminDocument>(`documents/${id}`), enabled: !!id, refetchOnWindowFocus: false });
@@ -30,6 +30,7 @@ function EditorForm({ initial }: { initial?: AdminDocument }) {
   const { control, register, getValues, setValue } = useForm<Fields>({ defaultValues: {
     routeId: initial?.routeId ?? "", title: initial?.title ?? "", documentKey: initial?.documentKey ?? "",
     description: initial?.description ?? "", sortOrder: initial?.sortOrder ?? 0,
+    reviewOwner: initial?.reviewOwner ?? "", reviewDueOn: initial?.reviewDueOn ?? "",
   } });
   const fields = useWatch({ control });
   const [content, setContent] = useState<JSONContent>(() => initial ? JSON.parse(initial.contentJson) : emptyDocument);
@@ -57,7 +58,8 @@ function EditorForm({ initial }: { initial?: AdminDocument }) {
     try {
       let updated = record;
       if (!updated || dirty) {
-        const payload = JSON.parse(snapshot);
+        const values = JSON.parse(snapshot);
+        const payload = { ...values, reviewDueOn: values.reviewDueOn || null };
         updated = updated
           ? await admin<AdminDocument>(`documents/${updated.id}`, "PATCH", { ...payload, revision: updated.revision })
           : await admin<AdminDocument>("documents", "POST", payload);
@@ -69,7 +71,10 @@ function EditorForm({ initial }: { initial?: AdminDocument }) {
         setRecord(updated);
         setNotice(action === "publish" ? "مستند منتشر شد." : "مستند بایگانی شد.");
       }
-      client.setQueryData(["document", updated.id], updated);
+      client.setQueryData<AdminDocument>(["document", updated.id], (previous) => ({
+        ...updated,
+        feedback: previous?.feedback,
+      }));
       void client.invalidateQueries({ queryKey: ["documents"] });
       if (!initial) window.history.replaceState(null, "", `/documents/${updated.id}`);
       router.refresh();
@@ -124,6 +129,12 @@ function EditorForm({ initial }: { initial?: AdminDocument }) {
         <label>توضیحات<input maxLength={1000} {...register("description")} /></label>
         <label>ترتیب نمایش<input type="number" min={-100000} max={100000} {...register("sortOrder", { valueAsNumber: true })} /></label>
       </div></details>
+      <details className="editor-more"><summary>مسئول و تاریخ بازبینی</summary><div className="fields">
+        <label>مسئول محتوا<input maxLength={120} {...register("reviewOwner")} /></label>
+        <label>تاریخ بازبینی (میلادی)<input type="date" {...register("reviewDueOn")} /></label>
+      </div>
+      {initial?.feedback && <p>بازخورد خوانندگان: {initial.feedback.helpful.toLocaleString("fa-IR")} مفید، {initial.feedback.unhelpful.toLocaleString("fa-IR")} غیرمفید</p>}
+      </details>
       {routes.isError && <p className="error" role="alert">بارگیری مسیرها ناموفق بود.</p>}
       {routes.data?.length === 0 && <p>برای ساخت مستند، ابتدا <Link href="/routes">یک مسیر ثبت کنید</Link>.</p>}
       <RichEditor initialContent={content} onUpdate={setContent} />

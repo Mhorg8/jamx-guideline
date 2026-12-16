@@ -1,5 +1,7 @@
 # jamx-judline
 
+[AI development handoff](docs/ai-context.md)
+
 jamx-judline is a Persian RTL administration app for route-specific help content. A dashboard can fetch public document summaries for an exact route, then load one document by its stable key.
 
 ## Local setup
@@ -45,11 +47,22 @@ Authentication is out of scope. Restrict the administration UI and all `/api/v1/
 
 ## REST API
 
+### Register dashboard pages on visit
+
+Set the same private `DOCHUB_ROUTE_REGISTRATION_TOKEN` in both services. Set `DOCHUB_URL` to the guideline service origin on the dashboard server. Copy [the server-side registration helper](examples/register-dashboard-route.ts) to the dashboard and call it from an authenticated server page using the title and canonical path for that page.
+
+```ts
+await registerDashboardRoute("/wallet", "کیف پول");
+```
+
+For dynamic pages, use a stable route such as `/users/[id]` and use the same path for help lookup. The first visit creates the row. Later visits reuse it and preserve the title and description saved by an editor. The bearer token is server-only.
+
 Successful requests return `{ "success": true, "data": ... }`. Errors return `{ "success": false, "error": { "code": "...", "message": "..." } }` with optional validation details. Creation returns 201, deletion returns 204, invalid JSON returns 400, invalid fields return 422, missing resources return 404, and uniqueness or revision conflicts return 409.
 
 | Method and path (under `/api/v1`) | Purpose |
 | --- | --- |
 | GET `/admin/routes` | List routes. |
+| POST `/admin/routes/register` | Register one dashboard page by `path` and `displayName`. Requires a server-to-server bearer token. Existing rows are returned unchanged. |
 | POST `/admin/routes` | Create with `path`, `displayName`, optional `description`. |
 | PATCH / DELETE `/admin/routes/:id` | Edit a route or delete an empty route. Move or delete its documents first. |
 | GET `/admin/documents` | Paginated list. Supports `route`, `search`, `status`, `page`, `pageSize` (maximum 100), `sortBy` and `sortOrder`. |
@@ -61,14 +74,17 @@ Successful requests return `{ "success": true, "data": ... }`. Errors return `{ 
 | POST `/admin/preview` | Render and sanitize `contentJson` without persisting it. |
 | POST `/admin/uploads` | Upload raw PNG, JPEG or WebP bytes using the corresponding Content-Type. |
 | GET / OPTIONS `/public/documents?route=/wallet` | List published summaries for the exact route, ordered by `sortOrder` and key. Missing route returns 404. |
-| GET / OPTIONS `/public/documents/by-key?route=/wallet&key=withdrawal-guide` | Fetch one published document with sanitized HTML. Unpublished and absent documents return 404. |
+| GET / OPTIONS `/public/documents/by-key?route=/wallet&key=withdrawal-guide` | Fetch one published document with GitHub Flavored Markdown in `data.contentMarkdown`. Unpublished and absent documents return 404. |
+| POST / OPTIONS `/public/documents/feedback` | Record an anonymous vote for a published document using `{ route, key, responseId, helpful }`. Reusing a response UUID replaces that vote. |
 
 ```sh
 curl --get --data-urlencode "route=/wallet" http://localhost:3000/api/v1/public/documents
 curl --get --data-urlencode "route=/wallet" --data-urlencode "key=withdrawal-guide" http://localhost:3000/api/v1/public/documents/by-key
 ```
 
-Copy [the typed client](examples/dochub-client.ts) and [TanStack Query help panel](examples/help-panel.tsx) into the consuming application. Mount the panel below that application's QueryClientProvider and pass the configured DocHub URL. The panel handles missing content and renders the HTML sanitized by your DocHub deployment. Use a configured and trusted origin for this integration.
+Copy [the typed client](examples/dochub-client.ts) and [TanStack Query help panel](examples/help-panel.tsx) into the consuming application. Install `react-markdown` and `remark-gfm` there and mount the panel below that application's QueryClientProvider. The panel renders Markdown with embedded HTML disabled. Consumers previously reading `data.contentHtml` should switch to `data.contentMarkdown`. Markdown preserves semantic formatting such as headings, lists, and ordinary tables. HTML-only styling such as text colors and merged table cells is not part of this output.
+
+Use the exported `ActionHelp` next to an action to fetch its guide on demand. For example, pass `route="/wallet"`, `documentKey="withdrawal-guide"`, and `label="راهنمای برداشت"`. The help panel includes anonymous feedback. Editors see the tally in the document editor and can set a review owner and due date there. These review fields are private to the admin API.
 
 ## Design and operational behavior
 

@@ -4,7 +4,7 @@ import { generateHTML } from "@tiptap/html/server";
 import { getSchema } from "@tiptap/core";
 import type { z } from "zod";
 import { db } from "./db";
-import { documents, documentationRoutes as routes } from "./db/schema";
+import { documents, documentFeedback, documentationRoutes as routes } from "./db/schema";
 import { AppError } from "./errors";
 import { extensions } from "./editor-extensions";
 import { readDocumentBody, writeDocumentBody } from "./document-storage";
@@ -21,6 +21,7 @@ const summary = {
 };
 const { id, routePath, documentKey, title, description, updatedAt, publishedAt } = summary;
 const publicFields = { id, routePath, documentKey, title, description, updatedAt, publishedAt };
+const adminSummary = { ...summary, reviewOwner: documents.reviewOwner, reviewDueOn: documents.reviewDueOn };
 const editorSchema = getSchema(extensions);
 
 function write<T>(action: () => T): T {
@@ -43,6 +44,19 @@ export function listRoutes() {
 export function createRoute(input: z.output<typeof routeInput>) {
   const timestamp = now();
   return write(() => db.insert(routes).values({ ...input, id: randomUUID(), createdAt: timestamp, updatedAt: timestamp }).returning().get());
+}
+
+export function registerRoute(input: Pick<z.output<typeof routeInput>, "path" | "displayName">) {
+  return db.transaction((transaction) => {
+    const timestamp = now();
+    const created = transaction.insert(routes).values({
+      ...input, id: randomUUID(), createdAt: timestamp, updatedAt: timestamp,
+    }).onConflictDoNothing({ target: routes.path }).returning().get();
+    if (created) return created;
+    const existing = transaction.select().from(routes).where(eq(routes.path, input.path)).get();
+    if (!existing) throw missing("ROUTE");
+    return existing;
+  });
 }
 
 export function updateRoute(id: string, input: Partial<z.output<typeof routeInput>>) {
@@ -135,12 +149,32 @@ export function listDocuments(query: z.output<typeof listQuery>) {
     matches,
   );
   return db.transaction((transaction) => {
-    const items = transaction.select(summary).from(documents).innerJoin(routes, eq(routes.id, documents.routeId))
+    const items = transaction.select(adminSummary).from(documents).innerJoin(routes, eq(routes.id, documents.routeId))
       .where(where).orderBy((query.sortOrder === "asc" ? asc : desc)(documents[query.sortBy]), asc(documents.id))
       .limit(query.pageSize).offset((query.page - 1) * query.pageSize).all();
     const { total } = transaction.select({ total: count() }).from(documents).innerJoin(routes, eq(routes.id, documents.routeId)).where(where).get()!;
     return { items, pagination: { page: query.page, pageSize: query.pageSize, total, pageCount: Math.ceil(total / query.pageSize) } };
   });
+}
+
+export function recordDocumentFeedback(path: string, key: string, responseId: string, helpful: boolean) {
+  db.transaction((transaction) => {
+    const row = transaction.select({ id: documents.id }).from(documents)
+      .innerJoin(routes, eq(routes.id, documents.routeId))
+      .where(and(eq(routes.path, path), eq(documents.documentKey, key), eq(documents.status, "published"))).get();
+    if (!row) throw missing("DOCUMENT");
+    transaction.insert(documentFeedback).values({ documentId: row.id, responseId, helpful })
+      .onConflictDoUpdate({ target: [documentFeedback.documentId, documentFeedback.responseId], set: { helpful } }).run();
+  });
+}
+
+export function countDocumentFeedback(id: string) {
+  const rows = db.select({ helpful: documentFeedback.helpful, total: count() }).from(documentFeedback)
+    .where(eq(documentFeedback.documentId, id)).groupBy(documentFeedback.helpful).all();
+  return {
+    helpful: rows.find((row) => row.helpful)?.total ?? 0,
+    unhelpful: rows.find((row) => !row.helpful)?.total ?? 0,
+  };
 }
 
 export function publishedDocuments(path: string) {

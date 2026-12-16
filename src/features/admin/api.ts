@@ -1,6 +1,6 @@
 import type { DocumentationRoute, DocumentRecord } from "@/src/lib/db/schema";
-export type AdminDocument = DocumentRecord;
-export type DocumentItem = Pick<DocumentRecord, "id" | "documentKey" | "title" | "status" | "updatedAt"> & { routePath: string };
+export type AdminDocument = DocumentRecord & { feedback?: { helpful: number; unhelpful: number } };
+export type DocumentItem = Pick<DocumentRecord, "id" | "documentKey" | "title" | "status" | "updatedAt" | "reviewOwner" | "reviewDueOn"> & { routePath: string };
 export type DocumentPage = { items: DocumentItem[]; pagination: { total: number; pageCount: number } };
 
 export class RequestError extends Error {
